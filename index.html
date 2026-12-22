@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Контракт на 30 дней</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#1d2433;color:#f3eee6;font:17px/1.5 Georgia,serif}
+#app{height:100%;max-width:480px;margin:auto;display:flex;flex-direction:column;justify-content:flex-end;
+ padding:16px 16px calc(16px + env(safe-area-inset-bottom));
+ background:radial-gradient(circle at 70% 18%,#e7b25c55,transparent 45%),#1d2433;overflow:auto}
+h1{position:absolute;top:calc(20px + env(safe-area-inset-top));font-size:20px;font-weight:400;font-style:italic;color:#e7b25c}
+/* «салфетка» — на ней идёт весь текст */
+#card{background:#f3eee6;color:#232838;border-radius:4px;padding:20px;min-height:150px;cursor:pointer;transform:rotate(-.6deg)}
+#who{color:#9a3150;font-weight:700;min-height:1.5em}
+#choices{display:grid;gap:10px;margin-top:14px}
+button{font:inherit;text-align:left;padding:13px 16px;color:#f3eee6;background:#9a3150;border:0;border-radius:4px;cursor:pointer}
+button:focus-visible,#card:focus-visible{outline:3px solid #e7b25c}
+#hint{text-align:center;font-size:13px;opacity:.6;margin-top:10px}
+</style>
+</head>
+<body>
+<main id="app">
+  <h1>Контракт на 30 дней</h1>
+  <div id="card" tabindex="0" role="button" aria-live="polite"><div id="who"></div><p id="text"></p></div>
+  <div id="choices"></div>
+  <p id="hint"></p>
+</main>
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand();
+
+// Сцены: [кто, текст] или {choices:[[текст, переменная, реакция]]}
+const story = [
+ ["", "Ресторан закрыт. Стулья подняты на столы, горит одна лампа."],
+ ["Марк", "Вы опоздали на двенадцать минут. Для невесты это простительно."],
+ ["Алиса", "Я ещё не согласилась быть даже девушкой."],
+ {choices:[
+  ["Сначала покажите условия.", "game", ["Марк", "Деловая. Бабушке понравится."]],
+  ["Зачем это вам на самом деле?", "trust", ["Марк", "Люблю спектакли. (Он на секунду отводит взгляд.)"]]]},
+ ["Марк", "Тридцать дней. Два семейных ужина, один ваш корпоратив."],
+ ["Алиса", "И никакого вранья друг другу."],
+ ["Марк", "…Договорились."],
+ {choices:[
+  ["Пункт: не прикасаться без предупреждения.", "game", ["Марк", "Предупреждаю: сейчас я передам вам ручку."]],
+  ["Пункт: кто уходит, объясняет почему.", "trust", ["", "Марк долго смотрит на салфетку, потом подписывает."]]]},
+ ["", "Звонит телефон. На экране бабушка: «Покажи мне эту девушку»."],
+ {choices:[
+  ["Сымпровизировать историю знакомства.", "game", ["Алиса", "Он пролил на мои чертежи кофе. Дважды."]],
+  ["Честно: мы пока мало знаем друг друга.", "trust", ["Бабушка", "Вот это мне нравится. Жду обоих в воскресенье."]]]},
+ ["", "Звонок окончен. На столе лежит папка с логотипом вашей компании. Марк быстро убирает её."]
+];
+
+const KEY = "contract30";
+let state = {i:0, trust:0, game:0, reply:null};
+try { state = JSON.parse(localStorage.getItem(KEY)) || state; } catch(e) {}
+
+const $ = id => document.getElementById(id);
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e) {} };
+
+function show(){
+  const end = state.i >= story.length;
+  const node = story[state.i];
+  $("choices").innerHTML = "";
+  let line = state.reply || node;
+  if (end) line = ["Конец эпизода 1", `Доверие: ${state.trust}. Игра: ${state.game}. ${state.trust > state.game ? "Вы начинаете ему верить." : "Пока вы держитесь за роль."}`];
+  else if (!state.reply && node.choices) {
+    line = ["Ваш ход", "Что сделает Алиса?"];
+    node.choices.forEach(([label, stat, reply]) => button(label, () => {
+      state[stat]++; state.reply = reply;
+      tg?.HapticFeedback?.impactOccurred("light");
+    }));
+  }
+  $("who").textContent = line[0];
+  $("text").textContent = line[1];
+  $("hint").textContent = end || $("choices").children.length ? "" : "Нажмите на карточку, чтобы продолжить";
+  if (end) button("Начать заново", () => state = {i:0, trust:0, game:0, reply:null});
+}
+
+function button(label, action){
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.onclick = () => { action(); save(); show(); };
+  $("choices").append(b);
+}
+
+function next(){
+  if (state.i >= story.length || (!state.reply && story[state.i].choices)) return;
+  state.reply = null; state.i++;
+  save(); show();
+}
+$("card").onclick = next;
+$("card").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); next(); } };
+show();
+</script>
+</body>
+</html>
